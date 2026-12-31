@@ -96,7 +96,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pmos-lavender-tianma
-          path: ~/out/*
+          path: /home/runner/out/*
           if-no-files-found: error
 
       - name: Publish release with images
