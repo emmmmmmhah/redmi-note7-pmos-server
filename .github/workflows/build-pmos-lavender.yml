@@ -21,9 +21,9 @@ jobs:
 
       - name: Clone pmbootstrap and pmaports (edge)
         run: |
-          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+          git clone --depth 1 https://gitlab.nura.eco/nura/pmbootstrap.git "$HOME/pmbootstrap"
           mkdir -p "$HOME/.local/var/pmbootstrap/cache_git"
-          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmaports.git "$HOME/.local/var/pmbootstrap/cache_git/pmaports"
+          git clone --depth 1 https://gitlab.nura.eco/nura/pmaports.git "$HOME/.local/var/pmbootstrap/cache_git/pmaports"
           "$HOME/pmbootstrap/pmbootstrap.py" --version
 
       - name: Write pmbootstrap config (non-interactive)
