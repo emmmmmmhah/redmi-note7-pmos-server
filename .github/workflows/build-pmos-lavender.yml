@@ -1,0 +1,97 @@
+name: Build postmarketOS for Redmi Note 7 (lavender, Tianma)
+
+on:
+  push:
+    paths:
+      - ".github/workflows/build-pmos-lavender.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git python3 openssl kpartx util-linux procps tar
+
+      - name: Clone pmbootstrap and pmaports (edge)
+        run: |
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git "$HOME/pmbootstrap"
+          mkdir -p "$HOME/.local/var/pmbootstrap/cache_git"
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmaports.git "$HOME/.local/var/pmbootstrap/cache_git/pmaports"
+          "$HOME/pmbootstrap/pmbootstrap.py" --version
+
+      - name: Write pmbootstrap config (non-interactive)
+        run: |
+          mkdir -p "$HOME/.config" "$HOME/.local/var/pmbootstrap"
+          echo "9" > "$HOME/.local/var/pmbootstrap/version" || true
+          cat > "$HOME/.config/pmbootstrap_v3.cfg" <<EOF
+          [pmbootstrap]
+          aports = $HOME/.local/var/pmbootstrap/cache_git/pmaports
+          build_pkgs_on_install = True
+          device = xiaomi-lavender
+          extra_packages = openssh,nodejs,git,curl,htop
+          hostname = redmi-server
+          is_default_channel = False
+          jobs = 4
+          kernel = tianma
+          locale = en_US.UTF-8
+          service_manager = systemd
+          ssh_keys = False
+          timezone = Asia/Shanghai
+          ui = none
+          ui_extras = False
+          user = user
+          work = $HOME/.local/var/pmbootstrap
+
+          [providers]
+
+          [mirrors]
+          EOF
+          cat "$HOME/.config/pmbootstrap_v3.cfg"
+
+      - name: Build image (pmbootstrap install)
+        run: |
+          "$HOME/pmbootstrap/pmbootstrap.py" -y install --password 123456
+
+      - name: Export images and checksums
+        run: |
+          "$HOME/pmbootstrap/pmbootstrap.py" -y export "$HOME/export" || true
+          mkdir -p "$HOME/out"
+          if [ -d "$HOME/export" ]; then
+            cp -rL "$HOME/export"/. "$HOME/out"/ || true
+          fi
+          find "$HOME/.local/var/pmbootstrap" -maxdepth 6 \( -name "*.img" -o -name "boot.img" \) -print
+          if ! ls "$HOME/out"/*.img >/dev/null 2>&1; then
+            find "$HOME/.local/var/pmbootstrap/chroot_rootfs_xiaomi-lavender" -maxdepth 3 -name "*.img" -exec cp -v {} "$HOME/out"/ \; || true
+          fi
+          ls -lh "$HOME/out"
+          cd "$HOME/out" && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pmos-lavender-tianma
+          path: ~/out/*
+          if-no-files-found: error
+
+      - name: Publish release with images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="pmos-lavender-$(date +%Y%m%d-%H%M)"
+          cd "$HOME/out"
+          for f in *.img; do
+            [ -f "$f" ] && xz -T0 -k -f "$f" || true
+          done
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --title "postmarketOS lavender (Tianma) $TAG" \
+            --notes "Headless server image for Redmi Note 7 (xiaomi-lavender, Tianma panel). UI none, systemd, no FDE. User: user / 123456 (change after flash). Flash: fastboot flash boot boot.img && fastboot flash userdata xiaomi-lavender.img" \
+            ./*
