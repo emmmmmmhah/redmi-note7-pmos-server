@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - name: Install host dependencies
         run: |
@@ -55,6 +55,17 @@ jobs:
           EOF
           cat "$HOME/.config/pmbootstrap_v3.cfg"
 
+      - name: Cache pmbootstrap packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/var/pmbootstrap/cache_apk
+            ~/.local/var/pmbootstrap/cache_ccache
+            ~/.local/var/pmbootstrap/packages
+          key: pmos-lavender-${{ hashFiles('.github/workflows/build-pmos-lavender.yml') }}
+          restore-keys: |
+            pmos-lavender-
+
       - name: Build image (pmbootstrap install)
         run: |
           "$HOME/pmbootstrap/pmbootstrap.py" -y install --password 123456
@@ -71,7 +82,7 @@ jobs:
             find "$HOME/.local/var/pmbootstrap/chroot_rootfs_xiaomi-lavender" -maxdepth 3 -name "*.img" -exec cp -v {} "$HOME/out"/ \; || true
           fi
           ls -lh "$HOME/out"
-          cd "$HOME/out" && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+          cd "$HOME/out" && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -exec sha256sum {} + > SHA256SUMS.txt && cat SHA256SUMS.txt
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -89,7 +100,7 @@ jobs:
           for f in *.img; do
             [ -f "$f" ] && xz -T0 -k -f "$f" || true
           done
-          sha256sum * > SHA256SUMS.txt
+          find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -exec sha256sum {} + > SHA256SUMS.txt
           cat SHA256SUMS.txt
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
             --title "postmarketOS lavender (Tianma) $TAG" \
