@@ -70,19 +70,27 @@ jobs:
         run: |
           "$HOME/pmbootstrap/pmbootstrap.py" -y install --password 123456
 
+      - name: Save pmbootstrap cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.local/var/pmbootstrap/cache_apk
+            ~/.local/var/pmbootstrap/cache_ccache
+            ~/.local/var/pmbootstrap/packages
+          key: pmos-lavender-${{ github.run_id }}
+
       - name: Export images and checksums
         run: |
-          "$HOME/pmbootstrap/pmbootstrap.py" -y export "$HOME/export" || true
+          set -x
           mkdir -p "$HOME/out"
-          if [ -d "$HOME/export" ]; then
-            cp -rL "$HOME/export"/. "$HOME/out"/ || true
-          fi
-          find "$HOME/.local/var/pmbootstrap" -maxdepth 6 \( -name "*.img" -o -name "boot.img" \) -print
-          if ! ls "$HOME/out"/*.img >/dev/null 2>&1; then
-            find "$HOME/.local/var/pmbootstrap/chroot_rootfs_xiaomi-lavender" -maxdepth 3 -name "*.img" -exec cp -v {} "$HOME/out"/ \; || true
-          fi
+          find "$HOME/.local/var/pmbootstrap" -name "*.img" -ls || true
+          for f in $(find "$HOME/.local/var/pmbootstrap" -name "*.img" 2>/dev/null); do cp -v "$f" "$HOME/out"/ || true; done
           ls -lh "$HOME/out"
-          cd "$HOME/out" && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -exec sha256sum {} + > SHA256SUMS.txt && cat SHA256SUMS.txt
+          cd "$HOME/out"
+          ls *.img
+          sha256sum *.img > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
